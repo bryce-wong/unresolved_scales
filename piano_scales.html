@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Piano Scale Player</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Georgia', serif;
+    background: #1a1a2e;
+    color: #eee;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 30px 20px;
+  }
+  h1 {
+    font-size: 1.6rem;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    color: #c8a96e;
+  }
+  p.subtitle {
+    font-size: 0.85rem;
+    color: #888;
+    margin-bottom: 30px;
+    text-align: center;
+  }
+  .keys-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 700px;
+    margin-bottom: 30px;
+  }
+  .key-btn {
+    background: #16213e;
+    border: 1px solid #2a2a5a;
+    border-radius: 10px;
+    padding: 16px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .key-btn:hover {
+    background: #0f3460;
+    border-color: #c8a96e;
+  }
+  .key-btn.playing {
+    background: #c8a96e;
+    color: #1a1a2e;
+    border-color: #c8a96e;
+    transform: scale(0.97);
+  }
+  .key-btn .key-name {
+    font-size: 1.3rem;
+    font-weight: bold;
+    display: block;
+    margin-bottom: 4px;
+  }
+  .key-btn .key-desc {
+    font-size: 0.7rem;
+    color: #888;
+  }
+  .key-btn.playing .key-desc { color: #1a1a2e; }
+  .key-pos { font-size: 0.65rem; color: #555; display: block; margin-top: 3px; }
+  .key-btn.playing .key-pos { color: #1a1a2e88; }
+
+  .controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  label { font-size: 0.85rem; color: #aaa; }
+  input[type=range] { width: 120px; accent-color: #c8a96e; }
+  .play-all-btn {
+    background: #c8a96e;
+    color: #1a1a2e;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 28px;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: opacity 0.2s;
+  }
+  .play-all-btn:hover { opacity: 0.85; }
+  .play-all-btn:disabled { opacity: 0.4; cursor: default; }
+
+  .note-display {
+    height: 28px;
+    font-size: 0.9rem;
+    color: #c8a96e;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .note-dots {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 20px;
+    min-height: 14px;
+  }
+  .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #2a2a5a;
+    transition: background 0.1s;
+  }
+  .dot.active { background: #c8a96e; }
+  .dot.skipped { background: #555; border: 1px dashed #888; }
+</style>
+</head>
+<body>
+
+<h1>🎹 SCALE PLAYER</h1>
+<p class="subtitle">Plays each note of the scale — skipping the last · keys follow the circle of fifths</p>
+
+<div class="controls">
+  <label>Tempo: <span id="tempoVal">120</span> BPM
+    <br><input type="range" id="tempo" min="40" max="240" value="120">
+  </label>
+  <button class="play-all-btn" id="playAllBtn" onclick="playAll()">▶ Play All Keys</button>
+</div>
+
+<div class="note-display" id="noteDisplay">—</div>
+<div class="note-dots" id="noteDots"></div>
+
+<div class="keys-grid" id="keysGrid"></div>
+
+<script>
+const SCALES = {
+  'C':  { notes: ['C4','D4','E4','F4','G4','A4','B4','C5'],          label: 'C Major'  },
+  'G':  { notes: ['G4','A4','B4','C5','D5','E5','F#5','G5'],          label: 'G Major'  },
+  'D':  { notes: ['D4','E4','F#4','G4','A4','B4','C#5','D5'],         label: 'D Major'  },
+  'A':  { notes: ['A3','B3','C#4','D4','E4','F#4','G#4','A4'],        label: 'A Major'  },
+  'E':  { notes: ['E4','F#4','G#4','A4','B4','C#5','D#5','E5'],       label: 'E Major'  },
+  'B':  { notes: ['B3','C#4','D#4','E4','F#4','G#4','A#4','B4'],      label: 'B Major'  },
+  'F#': { notes: ['F#4','G#4','A#4','B4','C#5','D#5','F5','F#5'],     label: 'F♯ Major' },
+  'Db': { notes: ['Db4','Eb4','F4','Gb4','Ab4','Bb4','C5','Db5'],     label: 'D♭ Major' },
+  'Ab': { notes: ['Ab3','Bb3','C4','Db4','Eb4','F4','G4','Ab4'],      label: 'A♭ Major' },
+  'Eb': { notes: ['Eb4','F4','G4','Ab4','Bb4','C5','D5','Eb5'],       label: 'E♭ Major' },
+  'Bb': { notes: ['Bb3','C4','D4','Eb4','F4','G4','A4','Bb4'],        label: 'B♭ Major' },
+  'F':  { notes: ['F4','G4','A4','Bb4','C5','D5','E5','F5'],          label: 'F Major'  },
+};
+
+// Circle of fifths play order
+const CIRCLE_OF_FIFTHS = ['C','G','D','A','E','B','F#','Db','Ab','Eb','Bb','F'];
+
+const NOTE_FREQS = {
+  'Ab3':207.65,'A3':220.00,'A#3':233.08,'Bb3':233.08,'B3':246.94,
+  'C4':261.63,'C#4':277.18,'Db4':277.18,'D4':293.66,'D#4':311.13,'Eb4':311.13,'E4':329.63,
+  'F4':349.23,'F#4':369.99,'Gb4':369.99,'G4':392.00,'G#4':415.30,'Ab4':415.30,
+  'A4':440.00,'A#4':466.16,'Bb4':466.16,'B4':493.88,
+  'C5':523.25,'C#5':554.37,'Db5':554.37,'D5':587.33,'D#5':622.25,'Eb5':622.25,'E5':659.25,
+  'E#5':698.46,'F5':698.46,'F#5':739.99,'Gb5':739.99,'G5':783.99,'G#5':830.61,'Ab5':830.61,
+};
+
+let audioCtx = null;
+let reverbNode = null;
+let masterGain = null;
+let isPlaying = false;
+let stopFlag = false;
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.7;
+    reverbNode = createReverb(audioCtx);
+    reverbNode.connect(masterGain);
+    masterGain.connect(audioCtx.destination);
+  }
+  return audioCtx;
+}
+
+// Synthetic reverb using a long impulse response
+function createReverb(ctx) {
+  const convolver = ctx.createConvolver();
+  const rate = ctx.sampleRate;
+  const length = rate * 2.2; // 2.2s reverb tail
+  const impulse = ctx.createBuffer(2, length, rate);
+  for (let c = 0; c < 2; c++) {
+    const ch = impulse.getChannelData(c);
+    for (let i = 0; i < length; i++) {
+      // Exponential decay noise
+      ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 2.5);
+    }
+  }
+  convolver.buffer = impulse;
+  return convolver;
+}
+
+function playNote(freq, startTime, duration, ctx) {
+  // Harmonic series: fundamental + 5 partials with piano-like amplitude weighting
+  const harmonics = [
+    { mult: 1,    amp: 0.5  },
+    { mult: 2,    amp: 0.18 },
+    { mult: 3,    amp: 0.10 },
+    { mult: 4,    amp: 0.06 },
+    { mult: 5,    amp: 0.04 },
+    { mult: 6,    amp: 0.02 },
+  ];
+
+  const noteGain = ctx.createGain();
+  // Slight high-shelf warmth via biquad
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'highshelf';
+  filter.frequency.value = 4000;
+  filter.gain.value = -6; // soften harsh highs
+
+  // Dry signal
+  const dryGain = ctx.createGain();
+  dryGain.gain.value = 0.72;
+  // Wet reverb signal
+  const wetGain = ctx.createGain();
+  wetGain.gain.value = 0.28;
+
+  noteGain.connect(filter);
+  filter.connect(dryGain);
+  filter.connect(reverbNode); // feed into shared reverb
+  dryGain.connect(masterGain);
+  // wetGain handled by shared reverb → masterGain
+
+  // ADSR: fast attack, medium decay, gentle sustain, natural release
+  const attack  = 0.008;
+  const decay   = duration * 0.25;
+  const sustain = 0.35;
+  const release = duration * 0.55;
+
+  noteGain.gain.setValueAtTime(0, startTime);
+  noteGain.gain.linearRampToValueAtTime(1.0, startTime + attack);
+  noteGain.gain.exponentialRampToValueAtTime(sustain, startTime + attack + decay);
+  noteGain.gain.setValueAtTime(sustain, startTime + duration - release);
+  noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.15);
+
+  harmonics.forEach(({ mult, amp }) => {
+    const osc = ctx.createOscillator();
+    const hGain = ctx.createGain();
+    osc.type = mult === 1 ? 'sine' : 'sine';
+    osc.frequency.setValueAtTime(freq * mult, startTime);
+    // Slight detuning on upper partials for warmth/chorusing
+    if (mult > 1) osc.detune.setValueAtTime((Math.random() - 0.5) * 3, startTime);
+    hGain.gain.value = amp;
+    osc.connect(hGain);
+    hGain.connect(noteGain);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.3);
+  });
+}
+
+function getBeatDuration() {
+  const bpm = parseInt(document.getElementById('tempo').value);
+  return 60 / bpm;
+}
+
+function updateDots(notes, activeIdx) {
+  const container = document.getElementById('noteDots');
+  container.innerHTML = '';
+  notes.forEach((n, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot';
+    if (i === notes.length - 1) d.classList.add('skipped');
+    else if (i === activeIdx) d.classList.add('active');
+    container.appendChild(d);
+  });
+}
+
+async function playScale(key, btnEl) {
+  if (isPlaying) return;
+  isPlaying = true;
+  stopFlag = false;
+  const ctx = getAudioCtx();
+  const scaleData = SCALES[key];
+  const notes = scaleData.notes; // play all except last
+  const toPlay = notes.slice(0, notes.length - 1);
+  const beat = getBeatDuration();
+
+  if (btnEl) btnEl.classList.add('playing');
+  document.getElementById('playAllBtn').disabled = true;
+
+  updateDots(notes, -1);
+
+  for (let i = 0; i < toPlay.length; i++) {
+    if (stopFlag) break;
+    const note = toPlay[i];
+    const freq = NOTE_FREQS[note];
+    document.getElementById('noteDisplay').textContent = `${note.replace('#','♯').replace('b','♭')} — ${scaleData.label}`;
+    updateDots(notes, i);
+    if (freq) playNote(freq, ctx.currentTime, beat * 1.15, ctx); // slight overlap for legato
+    await sleep(beat * 1000);
+  }
+
+  if (!stopFlag) {
+    document.getElementById('noteDisplay').textContent = `✕ skipped: ${notes[notes.length-1].replace('#','♯').replace('b','♭')}`;
+    updateDots(notes, -1);
+  }
+
+  await sleep(300);
+  if (btnEl) btnEl.classList.remove('playing');
+  document.getElementById('playAllBtn').disabled = false;
+  isPlaying = false;
+}
+
+async function playAll() {
+  if (isPlaying) { stopFlag = true; return; }
+  const btn = document.getElementById('playAllBtn');
+  btn.textContent = '■ Stop';
+  for (const key of CIRCLE_OF_FIFTHS) {
+    if (stopFlag) break;
+    const btnEl = document.getElementById('btn-' + key);
+    await playScale(key, btnEl);
+    await sleep(500);
+  }
+  stopFlag = false;
+  btn.textContent = '▶ Play All Keys';
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// Build buttons in circle of fifths order
+const grid = document.getElementById('keysGrid');
+CIRCLE_OF_FIFTHS.forEach((key, idx) => {
+  const data = SCALES[key];
+  const btn = document.createElement('button');
+  btn.className = 'key-btn';
+  btn.id = 'btn-' + key;
+  btn.innerHTML = `<span class="key-name">${data.label.replace(' Major','')}</span><span class="key-desc">${data.label}</span><span class="key-pos">${idx + 1} of 12</span>`;
+  btn.onclick = () => playScale(key, btn);
+  grid.appendChild(btn);
+});
+
+document.getElementById('tempo').addEventListener('input', function() {
+  document.getElementById('tempoVal').textContent = this.value;
+});
+</script>
+</body>
+</html>
